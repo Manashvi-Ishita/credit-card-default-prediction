@@ -4,10 +4,10 @@ import pandas as pd
 import joblib
 
 # configure the application page
-st.set_page_config(page_title="Credit Card Default Risk Checker", page_icon= "💳", layout="wide")
+st.set_page_config(page_title="Credit Card Default Risk Checker", layout="wide")
 
 # display the application title and description
-st.markdown("# 💳 :blue[Credit Card Default Risk Checker]")
+st.markdown("# Credit Card Default Risk Checker")
 st.write("#### Predict customer default risk and analyze repayment behaviour")
 
 # load the saved model and classification threshold
@@ -80,8 +80,6 @@ def overview():
     st.write("**Study Period:** April–September 2005")
     st.write("**Currency:** New Taiwan Dollar (NTD)")
 
-    st.caption("This application is an educational prototype")
-
 # risk_checker page
 def risk_checker():
     st.header("Customer Default Risk Checker")
@@ -92,28 +90,23 @@ def risk_checker():
 
     col1, col2, col3 = st.columns(3)
 
-    age = col1.number_input("Age", min_value=21, max_value=79, value=30)
+    age = col1.number_input("Age", min_value=21, max_value=79, value=30, key="age")
 
-    sex = col2.selectbox("Gender", ["Male", "Female"])
+    sex = col2.selectbox("Gender", ["Male", "Female"], key="sex")
 
-    education = col3.selectbox(
-        "Education",
-        ["Graduate School", "University", "High School", "Others", "Unknown"]
-    )
+    education = col3.selectbox("Education", ["Graduate School", "University", "High School", "Others", "Unknown"] , key="education")
 
     col4, col5 = st.columns(2)
 
-    marriage = col4.selectbox(
-        "Marital Status",
-        ["Married", "Single", "Others", "Unknown"]
-    )
+    marriage = col4.selectbox( "Marital Status", ["Married", "Single", "Others", "Unknown"], key="marriage")
 
     limit_bal = col5.number_input(
         "Credit Limit (NTD)",
         min_value=10000,
         max_value=1000000,
         value=100000,
-        step=10000
+        step=10000,
+        key="limit_bal"
     )
 
     # collect repayment status for the last six months
@@ -123,12 +116,12 @@ def risk_checker():
 
     col1, col2, col3, col4, col5, col6 = st.columns(6)
 
-    pay_0 = col1.selectbox("September", status_options, index=2)
-    pay_2 = col2.selectbox("August", status_options, index=2)
-    pay_3 = col3.selectbox("July", status_options, index=2)
-    pay_4 = col4.selectbox("June", status_options, index=2)
-    pay_5 = col5.selectbox("May", status_options, index=2)
-    pay_6 = col6.selectbox("April", status_options, index=2)
+    pay_0 = col1.selectbox("September", status_options, index=2, key="pay_0")
+    pay_2 = col2.selectbox("August", status_options, index=2, key="pay_2")
+    pay_3 = col3.selectbox("July", status_options, index=2, key="pay_3")
+    pay_4 = col4.selectbox("June", status_options, index=2, key="pay_4")
+    pay_5 = col5.selectbox("May", status_options, index=2, key="pay_5")
+    pay_6 = col6.selectbox("April", status_options, index=2, key="pay_6")
 
     # explain repayment status codes
     st.caption(
@@ -224,8 +217,13 @@ def risk_checker():
     # generate the five additional features
     customer_data = create_features(customer_data)
 
-    # predict default risk when the user clicks the button
-    if st.button("Check Default Risk", type="primary"):
+    # create prediction and reset buttons
+    col1, col2 = st.columns(2)
+
+    check_risk = col1.button("Check Default Risk", type="secondary")
+    col2.button("Reset Inputs", on_click=reset_inputs, type="secondary")
+
+    if check_risk:
 
         probability = model.predict_proba(customer_data)[0, 1]
 
@@ -242,31 +240,238 @@ def risk_checker():
         # Display prediction and suggested action
         if prediction == 1:
             st.error("Elevated Default Risk")
-            st.warning("Suggested action: Prioritize payment reminders and follow-up.")
+            st.warning("Suggested action: Prioritize payment reminders.")
         else:
             st.success("Lower Default Risk")
             st.info("Suggested action: Continue routine monitoring.")
 
-    # display discalaimer
-    st.caption(
-        "This application is an educational prototype."
-    )
+# restore all customers inputs to their deafult values
+def reset_inputs():
+    st.session_state["age"] = 30
+    st.session_state["sex"] = "Male"
+    st.session_state["education"] = "Graduate"
+    st.session_state["marriage"] = "Married"
+    st.session_state["limit_bal"] = 100000
+
+     # reset repayment status
+    status_keys = ["pay_0", "pay_2", "pay_3", "pay_4", "pay_5", "pay_6"]
+
+    for key in status_keys:
+        st.session_state[key] = 0
+
+    # reset monthly bill and payment amounts
+    for i in range(1, 7):
+        st.session_state[f"bill{i}"] = 0
+        st.session_state[f"payment{i}"] = 0
+
 
 # protfolio page
 def portfolio_dashboard():
     st.header("Portfolio Dashboard")
+    st.write("Analyze historical customer repayment behaviour and default patterns.")
+
+    st.markdown("### :gray[Portfolio Summary]")
+
+    # calculate portfolio-level metrics
+    total_customers = len(df)
+    defaulters = df["default_payment_next_month"].sum()
+    non_defaulters = total_customers - defaulters
+    default_rate = (defaulters / total_customers) * 100
+
+    # display portfolio KPIs
+    col1, col2, col3, col4 = st.columns(4)
+
+    col1.metric("Total Customers", f"{total_customers:,}", border=True)
+    col2.metric("Non-Defaulters", f"{non_defaulters:,}", border=True)
+    col3.metric("Defaulters", f"{defaulters:,}", border=True)
+    col4.metric("Default Rate", f"{default_rate:.2f}%", border=True)
+
+    st.markdown("### :gray[Customer Segmentation]")
+
+    st.caption(
+    "Customers are segmented by repayment delay frequency "
+    "across six observed months: No Delay (0), Occasional (1–2), "
+    "Frequent (3–4), and Persistent (5–6). "
+    "Delay severity is not considered in this segmentation."
+)
+
+    # generate repayment behaviour features
+    portfolio = create_features(df)
+
+    # segment customers based on the number of delayed months
+    portfolio["segment"] = pd.cut(
+        portfolio["delayed_months"],
+        bins=[-1, 0, 2, 4, 6],
+        labels=["No Delay", "Occasional Delay",
+                "Frequent Delay", "Persistent Delay"]
+    )
+
+    # calculate the number of customers in each segment
+    segment_summary = portfolio.groupby("segment", observed=True).agg(
+        Customers=("default_payment_next_month", "count"),
+        Defaulters=("default_payment_next_month", "sum")
+    )
+
+    # calculate the historical default rate
+    segment_summary["Default Rate (%)"] = (
+        segment_summary["Defaulters"] / segment_summary["Customers"] * 100
+    ).round(2)
+
+    st.dataframe(segment_summary)
+
+     # visualize the both charts side by side
+    col1, col2 = st.columns(2)
+
+    # first graph 
+    with col1:
+        st.markdown("### :gray[Default Rate by Customer Segment]")
+
+        st.bar_chart(
+            segment_summary,
+            y="Default Rate (%)",
+            x_label="Customer Segment",
+            y_label="Default Rate (%)",
+            color="blue"
+        )
+    # second graph
+    with col2:
+        st.markdown("### :gray[Customer Distribution by Segment]")
+
+        st.bar_chart(
+            segment_summary,
+            y="Customers",
+            x_label="Customer Segment",
+            y_label="Number of Customers",
+            color="blue"
+        )
+
+        # Historical payment trends
+        st.markdown("### :gray[Historical Payment Trends]")
+
+        # Map payment columns in chronological order
+        payment_mapping = {
+        "pay_amt6": "April",
+        "pay_amt5": "May",
+        "pay_amt4": "June",
+        "pay_amt3": "July",
+        "pay_amt2": "August",
+        "pay_amt1": "September"
+    }
+
+    # calculate median payments for both customer groups
+    payment_trends = {}
+
+    for column, month in payment_mapping.items():
+        payment_trends[month] = (
+            df.groupby("default_payment_next_month")[column].median()
+        )
+
+    # convert months into rows and rename customer groups
+    payment_trends_df = pd.DataFrame(payment_trends).T
+
+    payment_trends_df.columns = ["Non-Defaulters", "Defaulters"]
+
+    # display historical median payment trends
+    st.line_chart(
+        payment_trends_df,
+        x_label="Month",
+        y_label="Median Payment Amount (NTD)",
+        color=["blue", "red"]
+    )
+
+    st.caption(
+        "Non-defaulters consistently recorded higher median "
+        "payment amounts than defaulters across all six months."
+    )
 
 # model performance page
 def model_performance():
     st.header("Model Performance")
 
+    st.write(
+        "Evaluate the selected machine learning model "
+        "on unseen test data."
+    )
+
+    st.markdown("### :gray[Selected Model]")
+
+    # display final model configuration
+    col1, col2, col3 = st.columns(3)
+
+    col1.metric("Model", "Gradient Boosting", border=True)
+
+    col2.metric(
+        "Decision Threshold",
+        f"{threshold * 100:.0f}%",
+        border=True
+    )
+
+    col3.metric("Test Samples", "6,000", border=True)
+
+    st.caption(
+        "The model and decision threshold were selected "
+        "using training-data cross-validation before final test evaluation."
+    )
+
+    st.markdown("### :gray[Final Test Performance]")
+
+    # display evaluation metrics from the final test set
+    col1, col2, col3, col4, col5 = st.columns(5)
+
+    col1.metric("Accuracy", "70.92%", border=True)
+    col2.metric("Precision", "40.78%", border=True)
+    col3.metric("Recall", "69.63%", border=True)
+    col4.metric("F1-Score", "51.43%", border=True)
+    col5.metric("ROC-AUC", "0.7827", border=True)
+
+    st.caption(
+        "Evaluation performed on 6,000 unseen customer records "
+        "using the selected decision threshold of 0.18."
+    )
+
+    st.markdown("### :gray[Confusion Matrix]")
+
+    # display confusion matrix from the final test evaluation
+    confusion_data = pd.DataFrame(
+        [[3331, 1342],
+         [403, 924]],
+        index=["Actual Non-Defaulter", "Actual Defaulter"],
+        columns=["Predicted Non-Defaulter", "Predicted Defaulter"]
+    )
+
+    st.dataframe(confusion_data)
+
+    st.caption(
+        "The model successfully identified 924 out of "
+        "1,327 actual defaulters."
+    )
+
+    st.markdown("### :gray[Model Selection Justification]")
+
+    st.markdown("""
+    - Five machine learning algorithms were trained and compared.
+    - Gradient Boosting achieved the highest cross-validation ROC-AUC.
+    - A decision threshold of 0.18 was selected to prioritize recall
+      while maintaining a minimum precision of 40% during selection.
+    - Higher recall helps identify more potential defaulters
+      for timely payment reminders.
+    """)
+
+    st.markdown("### :gray[Model Limitations]")
+
+    st.markdown("""
+    - The model is trained on historical Taiwanese customer data from 2005.
+    - Higher recall comes at the cost of increased false positives.
+    - Predicted risk scores are not calibrated probabilities.
+    - Model fairness across demographic groups has not been evaluated.
+    """)
 
 # create clickable sidebar navigation
 pages = [
-    st.Page(overview, title="Overview", icon="🏠"),
-    st.Page(risk_checker, title="Risk Checker", icon="🔍"),
-    st.Page(portfolio_dashboard, title="Portfolio Dashboard", icon="📊"),
-    st.Page(model_performance, title="Model Performance", icon="📈")
+    st.Page(overview, title="Overview"),
+    st.Page(risk_checker, title="Risk Checker"),
+    st.Page(portfolio_dashboard, title="Portfolio Dashboard"),
+    st.Page(model_performance, title="Model Performance")
 ]
  
 # run the selected page
